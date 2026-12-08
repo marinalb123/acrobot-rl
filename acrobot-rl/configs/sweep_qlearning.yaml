@@ -1,0 +1,20 @@
+# Barrido de Q-learning discretizado: rejilla alpha x n_bins (5 x 5) con 3 semillas
+name: sweep_qlearning
+method: qlearning
+env: Acrobot-v1
+seeds: [0, 1, 2]
+total_episodes: 1000
+eval_episodes: 50
+params:
+  alpha: 0.2
+  gamma: 0.99
+  n_bins: 6
+  epsilon_max: 1.0
+  epsilon_min: 0.01
+  epsilon_percentage: 0.25
+  training_tests: [50, 5]
+sweep:
+  mode: grid
+  params:
+    alpha: [0.05, 0.1, 0.2, 0.4, 0.8]
+    n_bins: [4, 6, 8, 10, 12]

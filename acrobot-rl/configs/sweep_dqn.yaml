@@ -1,0 +1,25 @@
+# Barrido de DQN: se varía un hiperparámetro cada vez (gamma y frecuencia de la red target)
+# Presupuesto reducido a 500 episodios para que el barrido sea abordable en CPU
+name: sweep_dqn
+method: dqn
+env: Acrobot-v1
+seeds: [0, 1, 2]
+total_episodes: 500
+eval_episodes: 50
+params:
+  double: false
+  gamma: 0.99
+  hidden_layer_sizes: [64, 64]
+  learning_rate_init: 0.0005
+  batch_size: 64
+  replay_buffer_size: 50000
+  target_update_freq: 250
+  epsilon_max: 1.0
+  epsilon_min: 0.01
+  epsilon_percentage: 0.25
+  training_tests: [50, 5]
+sweep:
+  mode: one_at_a_time
+  params:
+    gamma: [0.9, 0.95, 0.99, 0.995, 1.0]
+    target_update_freq: [1, 10, 100, 250, 1000]

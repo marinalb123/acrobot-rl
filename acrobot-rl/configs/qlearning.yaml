@@ -1,0 +1,16 @@
+# Método 1: Q-learning tabular con el estado discretizado
+name: qlearning
+method: qlearning
+env: Acrobot-v1
+seeds: [0, 1, 2, 3, 4]
+total_episodes: 1000
+eval_episodes: 100
+save_model: true
+params:
+  alpha: 0.2              # PROVISIONAL: se cambia por el mejor valor del barrido
+  gamma: 0.99
+  n_bins: 6               # PROVISIONAL: se cambia por el mejor valor del barrido
+  epsilon_max: 1.0
+  epsilon_min: 0.01
+  epsilon_percentage: 0.25
+  training_tests: [20, 10]   # cada 20 episodios, 10 episodios de test con epsilon = 0

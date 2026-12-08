@@ -1,0 +1,6 @@
+# Baseline 1: agente aleatorio (no aprende, solo se evalúa)
+name: random
+method: random
+env: Acrobot-v1
+seeds: [0, 1, 2, 3, 4]
+eval_episodes: 100

@@ -1,0 +1,6 @@
+# Baseline 2: regla fija (par en sentido contrario a la velocidad del primer eslabón)
+name: heuristic
+method: heuristic
+env: Acrobot-v1
+seeds: [0, 1, 2, 3, 4]
+eval_episodes: 100
