@@ -1,0 +1,6 @@
+Método;Retorno eval. (media ± d.t. entre semillas);Retorno eval. (todos los episodios);Tasa de éxito;Episodios hasta -100 (semillas que llegan);Pasos de entrenamiento;Tiempo (s)
+Aleatorio;-499.0 ± 1.1;-499.0 ± 10.2;1 %;-;-;-
+Regla fija;-84.8 ± 0.0;-84.8 ± 16.1;100 %;-;-;-
+Q-learning discretizado;-132.4 ± 17.2;-132.4 ± 41.0;100 %;180 (1/5);245509;44
+DQN;-82.5 ± 2.5;-82.5 ± 15.9;100 %;32 (5/5);97069;746
+Double DQN;-84.4 ± 3.5;-84.4 ± 31.1;100 %;32 (5/5);98590;790

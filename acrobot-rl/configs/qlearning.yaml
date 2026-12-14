@@ -7,9 +7,9 @@ total_episodes: 1000
 eval_episodes: 100
 save_model: true
 params:
-  alpha: 0.2              # PROVISIONAL: se cambia por el mejor valor del barrido
+  alpha: 0.2              # elegido con el barrido (mejor retorno medio: -128.91)
   gamma: 0.99
-  n_bins: 6               # PROVISIONAL: se cambia por el mejor valor del barrido
+  n_bins: 4               # elegido con el barrido (alpha = 0.2, n_bins = 4)
   epsilon_max: 1.0
   epsilon_min: 0.01
   epsilon_percentage: 0.25

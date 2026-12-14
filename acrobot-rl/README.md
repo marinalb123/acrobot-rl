@@ -29,7 +29,11 @@ pip install -r requirements.txt
 ## Cómo reproducir los experimentos
 
 Toda la configuración (hiperparámetros, número de episodios, semillas) está en `configs/*.yaml`.
-Los scripts se lanzan desde la carpeta raíz del repositorio.
+Los scripts se lanzan desde la carpeta `acrobot-rl/` que hay dentro del repositorio (la que contiene este README):
+
+```bash
+cd acrobot-rl
+```
 
 ```bash
 # 1. Baselines
