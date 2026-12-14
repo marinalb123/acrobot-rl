@@ -86,11 +86,13 @@ ver_agente.py      visualizar un agente entrenado
 
 Elegidos con el mayor retorno medio de evaluación en los barridos (3 semillas por configuración):
 
-| Método | Hiperparámetros | Retorno medio en el barrido |
-|---|---|---|
-| Q-learning discretizado | α = 0.2, n_bins = 4 (γ = 0.99) | −128.91 |
-| DQN y Double DQN | γ = 1.0 | −83.23 |
-| DQN y Double DQN | pasos entre copias de la red target C = 100 | −89.3 |
+| Método del barrido | Hiperparámetro | Valores probados | Elegido | Retorno medio en el barrido |
+|---|---|---|---|---|
+| Q-learning discretizado | α × n_bins (rejilla) | α ∈ {0.05, 0.1, 0.2, 0.4, 0.8}, n_bins ∈ {4, 6, 8, 10, 12} | α = 0.2, n_bins = 4 | −128.91 |
+| DQN | γ | 0.9, 0.95, 0.99, 0.995, 1.0 | 1.0 | −83.23 |
+| DQN | pasos entre copias de la red target (C) | 1, 10, 100, 250, 1000 | 100 | −89.3 |
+
+Double DQN usa los mismos hiperparámetros que DQN, para que la única diferencia entre los dos sea el cálculo del objetivo. En Q-learning, γ = 0.99 (no se barrió).
 
 El resto de hiperparámetros (red 64 × 64, Adam con tasa 0.0005, mini-lote de 64, memoria de 50 000 transiciones, ε de 1 a 0.01 en el 25 % de los episodios) están en `configs/*.yaml`.
 
