@@ -1,0 +1,300 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{float}
+
+\title{Aprendizaje por refuerzo en \texttt{Acrobot-v1}:\\
+Q-learning discretizado, DQN y Double DQN}
+\author{Marina Lorca Blasco\\[2pt]
+Introducción a la Inteligencia Artificial · Grado en Ciencia de Datos e IA · UMH · 2026/27\\[2pt]
+Repositorio: \url{https://github.com/marinalb123/acrobot-rl}}
+\date{Diciembre de 2026}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+\newpage
+\setcounter{page}{1}
+
+% =====================================================================
+\section{Introducción}
+
+El Acrobot es un péndulo doble con un único motor, situado en la articulación
+entre los dos eslabones. El primer eslabón cuelga de un punto fijo y no tiene
+motor, así que el agente solo puede actuar sobre el segundo. El objetivo es
+levantar el extremo libre por encima de una altura dada. Como el par disponible
+es pequeño, no se puede subir directamente: hay que balancear el sistema y
+acumular energía poco a poco, como al columpiarse.
+
+Elegí este problema porque está a medio camino entre lo que hemos visto en
+clase. El estado es continuo, lo que impide aplicar Q-learning tabular sin más,
+pero las acciones son discretas, así que se puede comparar de forma justa un
+método tabular con discretización frente a uno con aproximación de funciones
+(DQN). Además, el entorno se entrena en CPU en un tiempo razonable, de modo que
+es posible hacer varias semillas y barridos de hiperparámetros.
+
+En este trabajo se comparan dos métodos principales, Q-learning con el estado
+discretizado y DQN, y una variante no vista en clase, Double DQN
+\cite{vanhasselt2016}, frente a dos agentes de referencia: uno aleatorio y una
+regla fija sin aprendizaje.
+
+% =====================================================================
+\section{Entorno y formulación como MDP}
+
+Se usa el entorno \texttt{Acrobot-v1} de Gymnasium \cite{gymnasium}, basado en
+el problema clásico de \cite{sutton1996}. Lo formulamos como un MDP
+$(\mathcal{S}, \mathcal{A}, P, R, \gamma)$:
+
+\begin{itemize}
+\item \textbf{Estados.} La observación tiene 6 componentes continuas,
+  \[
+  s = (\cos\theta_1,\ \sin\theta_1,\ \cos\theta_2,\ \sin\theta_2,\ \dot\theta_1,\ \dot\theta_2),
+  \]
+  donde $\theta_1$ es el ángulo del primer eslabón respecto a la vertical,
+  $\theta_2$ el ángulo del segundo respecto al primero, y
+  $\dot\theta_1\in[-4\pi,4\pi]$, $\dot\theta_2\in[-9\pi,9\pi]$ las velocidades
+  angulares.
+\item \textbf{Acciones.} $\mathcal{A}=\{0,1,2\}$, que corresponden a aplicar un
+  par de $-1$, $0$ o $+1$ en la articulación entre los dos eslabones.
+\item \textbf{Transiciones.} Son deterministas dado el estado y la acción (se
+  integran las ecuaciones del movimiento). La única aleatoriedad está en el
+  estado inicial, con los cuatro valores $\theta_1,\theta_2,\dot\theta_1,\dot\theta_2$
+  muestreados uniformemente cerca de cero.
+\item \textbf{Recompensa.} $r=-1$ en cada paso en el que no se alcanza el
+  objetivo y $r=0$ en el paso en que se alcanza. Por tanto, maximizar el retorno
+  equivale a llegar a la meta en el menor número de pasos.
+\item \textbf{Fin del episodio.} El episodio termina (\emph{terminated}) cuando
+  el extremo libre supera la altura objetivo,
+  $-\cos\theta_1-\cos(\theta_1+\theta_2)>1$. Se trunca (\emph{truncated}) a los
+  500 pasos. Así, el retorno de un episodio está entre $-500$ (no lo consigue) y
+  valores cercanos a $0$.
+\item \textbf{Factor de descuento.} $\gamma=0.99$ en los modelos finales. En
+  DQN, $\gamma$ es uno de los hiperparámetros del barrido (apartado~\ref{sec:diseno}).
+\end{itemize}
+
+Una cuestión de implementación importante es distinguir entre fin real y
+truncamiento. Si el episodio se corta a los 500 pasos, el estado siguiente no es
+terminal y su valor no es cero, así que en la actualización de Bellman solo se
+anula el término $\gamma\max_{a'}Q(s',a')$ cuando el episodio termina de verdad.
+En el código, tanto la tabla Q como el \emph{replay buffer} de DQN usan
+\texttt{terminated} y no \texttt{terminated or truncated}.
+
+\subsection*{Discretización del estado}
+
+Para el Q-learning tabular hay que pasar el estado continuo a uno discreto. Lo
+hice en dos pasos:
+\begin{enumerate}
+\item Recuperar los ángulos con $\theta_i=\operatorname{atan2}(\sin\theta_i,\cos\theta_i)\in[-\pi,\pi]$.
+  Así se pasa de 6 a 4 variables, porque el par $(\cos\theta_i,\sin\theta_i)$
+  describe un único ángulo y discretizar las dos componentes por separado
+  duplicaría casillas sin aportar información.
+\item Dividir cada una de las 4 variables en $n$ intervalos iguales:
+  $[-\pi,\pi]$ para los ángulos, $[-4\pi,4\pi]$ para $\dot\theta_1$ y
+  $[-9\pi,9\pi]$ para $\dot\theta_2$. El estado discreto es la tupla de los 4
+  índices, y hay como mucho $n^4$ estados.
+\end{enumerate}
+El número de intervalos $n$ es un compromiso: con pocos intervalos se mezclan
+estados que necesitan acciones distintas, y con muchos la tabla crece como $n^4$
+y cada casilla se visita poco. Por eso $n$ es uno de los dos hiperparámetros del
+barrido de Q-learning. La tabla se guarda en un diccionario, así que solo ocupan
+memoria los estados visitados; su número se registra en cada ejecución.
+
+% =====================================================================
+\section{Métodos}
+
+\subsection{Agentes de referencia (baseline)}
+
+\textbf{Aleatorio.} Elige una acción uniformemente al azar en cada paso.
+
+\textbf{Regla fija.} Aplica el par en sentido contrario a la velocidad del primer
+eslabón: acción $0$ (par $-1$) si $\dot\theta_1>0$ y acción $2$ (par $+1$) en otro
+caso. El par en la segunda articulación empuja al primer eslabón en sentido
+contrario (acción-reacción), así que este recibe un impulso en el sentido en el
+que ya se mueve y el sistema gana energía en cada oscilación. No aprende nada:
+sirve para saber qué resultado da una política sencilla diseñada a mano.
+
+\subsection{Q-learning con el estado discretizado}
+
+Partiendo del código de la práctica de Q-learning, la tabla se actualiza tras
+cada paso con
+\[
+Q(s,a)\leftarrow Q(s,a)+\alpha\big[\,r+\gamma\max_{a'}Q(s',a')-Q(s,a)\,\big],
+\]
+donde el término $\gamma\max_{a'}Q(s',a')$ se elimina si $s'$ es terminal. La
+tabla empieza en cero.
+
+La exploración es $\varepsilon$-voraz con decaimiento geométrico (la clase
+\texttt{EpsilonGreedyGeom} de las prácticas). $\varepsilon$ empieza en
+$\varepsilon_{\max}=1$ y se multiplica en cada episodio por
+\[
+\lambda=\left(\frac{\varepsilon_{\min}}{\varepsilon_{\max}}\right)^{1/(0.25N)},
+\]
+con $\varepsilon_{\min}=0.01$ y $N$ el número total de episodios. De esta forma,
+$\varepsilon_{\min}$ se alcanza al $25\,\%$ del entrenamiento y el $75\,\%$
+restante se dedica casi por completo a explotar.
+
+\subsection{DQN}
+
+Adaptado de la práctica de Q-learning (parte B). La función $Q(s,a)$ se aproxima
+con una red neuronal que recibe las 6 componentes del estado y devuelve un valor
+por acción. Se usa \texttt{MLPRegressor} de scikit-learn con dos capas ocultas
+de 64 neuronas, activación ReLU y optimizador Adam (tasa de aprendizaje
+$5\cdot10^{-4}$). Los ingredientes son los de DQN \cite{mnih2015}:
+
+\begin{itemize}
+\item \textbf{Memoria de repetición} de 50\,000 transiciones
+  $(s,a,r,s',\text{terminated})$. En cada paso del entorno se toma un mini-lote
+  de 64 transiciones y se da un único paso de gradiente
+  (\texttt{partial\_fit}).
+\item \textbf{Red objetivo} $\hat Q$, una copia de la red online que se
+  actualiza cada $C$ pasos ($C=250$ en el modelo final; $C$ es uno de los
+  hiperparámetros del barrido). Los objetivos se calculan con ella:
+  \[
+  y = r+\gamma\max_{a'}\hat Q(s',a').
+  \]
+  Para las acciones no tomadas del mini-lote, el objetivo es la propia
+  predicción de la red online, así que su error es cero.
+\end{itemize}
+La exploración es la misma $\varepsilon$-voraz geométrica que en Q-learning.
+
+\subsection{Double DQN (método no visto en clase)}
+
+En DQN, el $\max$ del objetivo usa la misma red $\hat Q$ para elegir la acción y
+para evaluarla. Como los valores estimados tienen ruido, el máximo tiende a
+escoger las acciones sobreestimadas y el objetivo queda sesgado hacia arriba.
+Double DQN \cite{vanhasselt2016} separa las dos cosas: la red online elige la
+acción y la red objetivo la evalúa,
+\[
+y = r+\gamma\,\hat Q\big(s',\ \arg\max_{a'}Q(s',a')\big).
+\]
+El cambio respecto al DQN de clase es solo esta línea del objetivo: no se añade
+ninguna red nueva, se reutiliza la red objetivo que ya existía. En el código se
+activa con \texttt{double: true} y se usan exactamente los mismos
+hiperparámetros que en DQN, de modo que cualquier diferencia en los resultados
+se deba solo al cambio del objetivo.
+
+% =====================================================================
+\section{Diseño experimental}\label{sec:diseno}
+
+\textbf{Reproducibilidad.} En cada ejecución se fijan la semilla de Python, la
+de NumPy, la del entorno (\texttt{env.reset(seed=...)}), la de
+\texttt{action\_space} y, en DQN, la de la red (\texttt{random\_state}). Toda la
+configuración (hiperparámetros, número de episodios y semillas) está en ficheros
+YAML, y los resultados en crudo de cada ejecución se guardan en JSON.
+
+\textbf{Presupuesto y criterio de parada.} Fijados antes de los experimentos:
+1000 episodios de entrenamiento para los tres métodos y 5 semillas
+(0 a 4) en los modelos finales. No se para antes aunque se alcance el umbral.
+
+\textbf{Barridos de hiperparámetros.} Se hacen con 3 semillas por
+combinación:
+\begin{itemize}
+\item \emph{Q-learning discretizado}: rejilla completa
+  $\alpha\in\{0.05,0.1,0.2,0.4,0.8\}\times n\in\{4,6,8,10,12\}$, con 1000
+  episodios (75 entrenamientos).
+\item \emph{DQN}: un hiperparámetro cada vez, dejando el otro en su valor por
+  defecto: $\gamma\in\{0.9,0.95,0.99,0.995,1.0\}$ y
+  $C\in\{1,10,100,250,1000\}$ pasos. Para que fuera abordable en CPU, el
+  barrido de DQN usa 500 episodios en lugar de 1000 (30 entrenamientos).
+\end{itemize}
+Los hiperparámetros finales se eligen con el retorno medio de evaluación del
+barrido, no a ojo.
+
+\textbf{Evaluación.} La evaluación está separada del entrenamiento. Al acabar,
+la política se evalúa en modo voraz ($\varepsilon=0$) en un entorno aparte,
+con 100 episodios cuyas semillas son siempre las mismas (10000 a 10099) para
+todos los métodos y semillas. Así todos los agentes se enfrentan a los mismos
+estados iniciales. En los barridos se usan 50 episodios de evaluación.
+
+\textbf{Métricas.}
+\begin{itemize}
+\item \emph{Curva de aprendizaje}: retorno por episodio durante el entrenamiento
+  (con exploración) y retorno de un test intermedio con $\varepsilon=0$ cada 20
+  episodios.
+\item \emph{Retorno de evaluación}: media $\pm$ desviación típica en los 100
+  episodios de evaluación.
+\item \emph{Tasa de éxito}: porcentaje de episodios de evaluación que terminan
+  antes de los 500 pasos (retorno $>-500$).
+\item \emph{Eficiencia de muestras}: primer episodio de entrenamiento en el que
+  la media del test intermedio llega a $-100$. Este umbral es el
+  \texttt{reward\_threshold} que Gymnasium define para \texttt{Acrobot-v1} y se
+  fijó antes de los experimentos.
+\item \emph{Coste}: tiempo de entrenamiento, pasos de entrenamiento y hardware.
+\end{itemize}
+
+% =====================================================================
+\section{Resultados}
+% TODO: rellenar cuando terminen los experimentos (make_figures.py).
+
+\subsection{Barridos de hiperparámetros}
+% TODO: comentar el mapa de calor y las curvas, y qué valores se eligen.
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.55\linewidth]{figures/barrido_qlearning.png}
+\caption{Barrido de Q-learning discretizado: retorno medio de evaluación para
+cada combinación de $\alpha$ y $n$ (3 semillas).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/barrido_dqn.png}
+\caption{Barrido de DQN, un hiperparámetro cada vez (3 semillas, 500 episodios).}
+\end{figure}
+
+\subsection{Curvas de aprendizaje}
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{figures/curvas_aprendizaje.png}
+\caption{(a) Retorno de entrenamiento (media móvil) y (b) test intermedio con
+$\varepsilon=0$. Media y desviación típica entre 5 semillas; las líneas
+discontinuas son los baselines.}
+\end{figure}
+
+\subsection{Tabla final}
+% Subir results/tabla_final.tex a Overleaf y descomentar:
+% \begin{table}[H]\centering\resizebox{\linewidth}{!}{\input{tabla_final.tex}}
+% \caption{Métricas de evaluación de cada método.}\end{table}
+
+\subsection{Política aprendida (Q-learning)}
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\linewidth]{figures/mapa_V_qlearning.png}
+\caption{$V(s)=\max_aQ(s,a)$ de la tabla aprendida, proyectada sobre
+$(\theta_1,\dot\theta_1)$.}
+\end{figure}
+
+% =====================================================================
+\section{Discusión y limitaciones}
+% TODO: escribir con los resultados reales.
+
+% =====================================================================
+\section{Conclusiones}
+% TODO
+
+% =====================================================================
+\section{Declaración de uso de IA}
+% TODO: revisar y completar con lo que hayas comprobado tú.
+He usado Claude (Anthropic) como asistente para: \ldots. He comprobado por mi
+cuenta: \ldots.
+
+% =====================================================================
+\begin{thebibliography}{9}
+\bibitem{gymnasium} M. Towers et al. \emph{Gymnasium: A Standard Interface for
+Reinforcement Learning Environments}. arXiv:2407.17032, 2024.
+\bibitem{mnih2015} V. Mnih et al. Human-level control through deep
+reinforcement learning. \emph{Nature}, 518:529--533, 2015.
+\bibitem{sutton1996} R. S. Sutton. Generalization in reinforcement learning:
+Successful examples using sparse coarse coding. \emph{Advances in Neural
+Information Processing Systems 8}, 1996.
+\bibitem{vanhasselt2016} H. van Hasselt, A. Guez y D. Silver. Deep
+reinforcement learning with double Q-learning. \emph{Proceedings of the AAAI
+Conference on Artificial Intelligence}, 30(1), 2016.
+\end{thebibliography}
+
+\end{document}
