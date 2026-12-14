@@ -197,7 +197,7 @@ def final_table():
             eff, t, steps = '-', '-', '-'
         rows.append([label, f"{np.mean(seed_means):.1f} ± {np.std(seed_means):.1f}",
                      f"{all_eval.mean():.1f} ± {all_eval.std():.1f}",
-                     f"{100 * success:.0f} %", eff, steps, t])
+                     f"{100 * success:.1f} %", eff, steps, t])
     header = ['Método', 'Retorno eval. (media ± d.t. entre semillas)',
               'Retorno eval. (todos los episodios)', 'Tasa de éxito',
               f'Episodios hasta {THRESHOLD} (semillas que llegan)', 'Pasos de entrenamiento', 'Tiempo (s)']

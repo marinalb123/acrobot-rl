@@ -74,8 +74,10 @@ $(\mathcal{S}, \mathcal{A}, P, R, \gamma)$:
   $-\cos\theta_1-\cos(\theta_1+\theta_2)>1$. Se trunca (\emph{truncated}) a los
   500 pasos. Así, el retorno de un episodio está entre $-500$ (no lo consigue) y
   valores cercanos a $0$.
-\item \textbf{Factor de descuento.} $\gamma=0.99$ en los modelos finales. En
-  DQN, $\gamma$ es uno de los hiperparámetros del barrido (apartado~\ref{sec:diseno}).
+\item \textbf{Factor de descuento.} $\gamma=0.99$ en Q-learning y $\gamma=1$ en
+  DQN y Double DQN, donde $\gamma$ es uno de los hiperparámetros del barrido
+  (apartado~\ref{sec:diseno}). Con $\gamma=1$ el retorno sigue siendo finito
+  porque todos los episodios acaban, como mucho, a los 500 pasos.
 \end{itemize}
 
 Una cuestión de implementación importante es distinguir entre fin real y
@@ -153,8 +155,8 @@ $5\cdot10^{-4}$). Los ingredientes son los de DQN \cite{mnih2015}:
   de 64 transiciones y se da un único paso de gradiente
   (\texttt{partial\_fit}).
 \item \textbf{Red objetivo} $\hat Q$, una copia de la red online que se
-  actualiza cada $C$ pasos ($C=250$ en el modelo final; $C$ es uno de los
-  hiperparámetros del barrido). Los objetivos se calculan con ella:
+  actualiza cada $C$ pasos ($C=100$ en el modelo final, elegido con el
+  barrido). Los objetivos se calculan con ella:
   \[
   y = r+\gamma\max_{a'}\hat Q(s',a').
   \]
@@ -198,8 +200,8 @@ combinación:
 \item \emph{Q-learning discretizado}: rejilla completa
   $\alpha\in\{0.05,0.1,0.2,0.4,0.8\}\times n\in\{4,6,8,10,12\}$, con 1000
   episodios (75 entrenamientos).
-\item \emph{DQN}: un hiperparámetro cada vez, dejando el otro en su valor por
-  defecto: $\gamma\in\{0.9,0.95,0.99,0.995,1.0\}$ y
+\item \emph{DQN}: un hiperparámetro cada vez, dejando el otro en su valor
+  inicial ($\gamma=0.99$, $C=250$): $\gamma\in\{0.9,0.95,0.99,0.995,1.0\}$ y
   $C\in\{1,10,100,250,1000\}$ pasos. Para que fuera abordable en CPU, el
   barrido de DQN usa 500 episodios en lugar de 1000 (30 entrenamientos).
 \end{itemize}
@@ -215,8 +217,9 @@ estados iniciales. En los barridos se usan 50 episodios de evaluación.
 \textbf{Métricas.}
 \begin{itemize}
 \item \emph{Curva de aprendizaje}: retorno por episodio durante el entrenamiento
-  (con exploración) y retorno de un test intermedio con $\varepsilon=0$ cada 20
-  episodios.
+  (con exploración) y retorno medio de un test intermedio con $\varepsilon=0$
+  cada 20 episodios (10 episodios de test en Q-learning y 5 en DQN, como en las
+  prácticas).
 \item \emph{Retorno de evaluación}: media $\pm$ desviación típica en los 100
   episodios de evaluación.
 \item \emph{Tasa de éxito}: porcentaje de episodios de evaluación que terminan
@@ -230,52 +233,150 @@ estados iniciales. En los barridos se usan 50 episodios de evaluación.
 
 % =====================================================================
 \section{Resultados}
-% TODO: rellenar cuando terminen los experimentos (make_figures.py).
 
 \subsection{Barridos de hiperparámetros}
-% TODO: comentar el mapa de calor y las curvas, y qué valores se eligen.
+
+En Q-learning (figura~\ref{fig:barridos}, izquierda), la mejor combinación es
+$\alpha=0.2$ con $n=4$ intervalos, con un retorno medio de $-128.91$. La
+siguiente es $\alpha=0.05$ con $n=4$ ($-150.21$). Se ve una tendencia clara:
+el retorno empeora al aumentar $n$, y con $\alpha=0.8$ es malo para cualquier
+$n$ (entre $-233.81$ y $-381.47$).
+
+En DQN (figura~\ref{fig:barrido_dqn}), con $\gamma=0.9$ el agente no aprende
+nada ($-500$ en las tres semillas) y con $\gamma=0.95$ el resultado depende mucho
+de la semilla ($-289.41\pm151.98$). A partir de $\gamma=0.99$ mejora y se
+estabiliza; el mejor valor es $\gamma=1$ ($-83.23\pm2.38$). En la frecuencia de
+copia de la red objetivo, $C=1$ y $C=10$ son malos e inestables
+($-254.36\pm177.18$ y $-173.39\pm121.41$), y el mejor es $C=100$
+($-89.3\pm1.4$), por delante de $C=250$ ($-99.79$) y $C=1000$ ($-99.49$). Los
+modelos finales usan por tanto $\alpha=0.2$, $n=4$ en Q-learning y $\gamma=1$,
+$C=100$ en DQN y Double DQN.
+
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.55\linewidth]{figures/barrido_qlearning.png}
-\caption{Barrido de Q-learning discretizado: retorno medio de evaluación para
-cada combinación de $\alpha$ y $n$ (3 semillas).}
+\begin{minipage}{0.49\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/barrido_qlearning.png}
+\end{minipage}\hfill
+\begin{minipage}{0.47\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/mapa_V_qlearning.png}
+\end{minipage}
+\caption{Izquierda: barrido de Q-learning discretizado, retorno medio de
+evaluación para cada $(\alpha, n)$ (3 semillas, 1000 episodios). Derecha:
+$V(s)=\max_aQ(s,a)$ de la tabla final (semilla 0, $n=4$), proyectada sobre
+$(\theta_1,\dot\theta_1)$ y promediada sobre $\theta_2$ y $\dot\theta_2$.}
+\label{fig:barridos}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.9\linewidth]{figures/barrido_dqn.png}
-\caption{Barrido de DQN, un hiperparámetro cada vez (3 semillas, 500 episodios).}
+\includegraphics[width=0.72\linewidth]{figures/barrido_dqn.png}
+\caption{Barrido de DQN, un hiperparámetro cada vez (3 semillas, 500 episodios;
+barras: desviación típica entre semillas).}
+\label{fig:barrido_dqn}
 \end{figure}
 
-\subsection{Curvas de aprendizaje}
+\subsection{Curvas de aprendizaje y comparación final}
+
 \begin{figure}[H]
 \centering
 \includegraphics[width=\linewidth]{figures/curvas_aprendizaje.png}
-\caption{(a) Retorno de entrenamiento (media móvil) y (b) test intermedio con
-$\varepsilon=0$. Media y desviación típica entre 5 semillas; las líneas
-discontinuas son los baselines.}
+\caption{(a) Retorno de entrenamiento (media móvil de 50 episodios) y (b) test
+intermedio con $\varepsilon=0$. Media y desviación típica entre 5 semillas; las
+líneas discontinuas son los baselines.}
+\label{fig:curvas}
 \end{figure}
 
-\subsection{Tabla final}
-% Subir results/tabla_final.tex a Overleaf y descomentar:
-% \begin{table}[H]\centering\resizebox{\linewidth}{!}{\input{tabla_final.tex}}
-% \caption{Métricas de evaluación de cada método.}\end{table}
-
-\subsection{Política aprendida (Q-learning)}
-\begin{figure}[H]
+\begin{table}[H]
 \centering
-\includegraphics[width=0.5\linewidth]{figures/mapa_V_qlearning.png}
-\caption{$V(s)=\max_aQ(s,a)$ de la tabla aprendida, proyectada sobre
-$(\theta_1,\dot\theta_1)$.}
-\end{figure}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Método & Retorno eval. & Éxito & Ep. hasta $-100$ & Pasos entren. & Tiempo (s) \\
+\midrule
+Aleatorio & $-499.0\pm1.1$ & 1.2\,\% & -- & -- & -- \\
+Regla fija & $-84.8\pm0.0$ & 100\,\% & -- & -- & -- \\
+Q-learning discretizado & $-132.4\pm17.2$ & 99.6\,\% & 180 (1/5) & 245\,509 & 44 \\
+DQN & $\mathbf{-82.5\pm2.5}$ & 100\,\% & 32 (5/5) & 97\,069 & 746 \\
+Double DQN & $-84.4\pm3.5$ & 99.6\,\% & 32 (5/5) & 98\,590 & 790 \\
+\bottomrule
+\end{tabular}
+\caption{Evaluación final con política voraz (100 episodios con las mismas
+semillas, 5 semillas de entrenamiento). Retorno: media $\pm$ desviación típica
+entre semillas. Episodios hasta $-100$: media sobre las semillas que llegan al
+umbral en el test intermedio. Pasos y tiempo: media por semilla.}
+\label{tab:final}
+\end{table}
+
+DQN es el mejor método ($-82.5\pm2.5$) y supera a la regla fija, aunque por
+poco. Double DQN queda prácticamente igual que la regla fija
+($-84.4\pm3.5$ frente a $-84.8$), y Q-learning discretizado queda claramente por
+detrás ($-132.4\pm17.2$). En la curva (b) de la figura~\ref{fig:curvas}, DQN y
+Double DQN llegan al umbral de $-100$ en pocas decenas de episodios en todas las
+semillas, mientras que Q-learning solo lo alcanza en una de las cinco.
 
 % =====================================================================
 \section{Discusión y limitaciones}
-% TODO: escribir con los resultados reales.
+
+\textbf{Por qué $\gamma$ tiene que ser alto.} La recompensa es $-1$ en todos los
+pasos hasta llegar a la meta, que está a decenas de pasos. Con $\gamma=0.9$ el
+agente solo ``ve'' unos pocos pasos hacia delante, y lejos de la meta todas las
+acciones le parecen igual de malas. Al evaluar en modo voraz elige siempre la
+misma acción en la misma situación y se queda oscilando sin ganar energía: por
+eso da $-500$. Con $\gamma$ cerca de 1 la ventaja de llegar antes sí se propaga
+hasta el estado inicial.
+
+\textbf{La red objetivo.} El barrido de $C$ muestra que la red objetivo es
+necesaria. Si se copia en cada paso ($C=1$), el objetivo $y$ cambia a la vez que
+la red que lo persigue y el aprendizaje es muy inestable (una de las tres semillas
+se queda en $-500$). Con $C=100$ el objetivo está quieto el tiempo suficiente; si
+se copia demasiado poco ($C=1000$), el objetivo se queda anticuado y empeora algo.
+
+\textbf{Discretización.} La discretización gruesa ($n=4$) es la que mejor
+funciona porque con 1000 episodios una tabla de hasta $12^4$ casillas no se
+llega a visitar lo suficiente. Pero $n=4$ también tiene un coste: la tabla final
+solo tiene entre 86 y 100 estados visitados de los $4^4=256$ posibles, y en cada
+casilla se mezclan situaciones que necesitan acciones distintas. Esto explica que
+Q-learning sea el peor método que aprende y que sus curvas sean tan ruidosas. El
+mapa de $V(s)$ tiene sentido físico: los valores más altos (cerca de 0) están en
+las casillas de velocidad $|\dot\theta_1|$ grande, que es cuando el péndulo tiene
+mucha energía y está cerca de llegar.
+
+\textbf{DQN frente a Double DQN.} Con los hiperparámetros elegidos en el barrido,
+Double DQN no mejora a DQN. La diferencia de medias es pequeña y en gran parte se
+debe a una semilla de Double DQN (la 3), que en 2 de sus 100 episodios de
+evaluación se queda atascada en $-500$. Una posible explicación es que con solo 3
+acciones el sesgo por sobreestimación es pequeño y no limita el aprendizaje en
+este problema. Con 5 semillas no se puede afirmar que uno sea mejor que el otro.
+
+\textbf{La regla fija es muy fuerte.} Una regla de una línea consigue $-84.8$ y un
+100\,\% de éxito. Esto indica que Acrobot tiene una estrategia sencilla (bombear
+energía empujando a favor del movimiento) y que los métodos que aprenden llegan a
+algo de calidad parecida, pero no mucho mejor. 
+
+\textbf{Coste.} Q-learning entrena una semilla en unos 44\,s y DQN en unos
+750--790\,s, aunque da menos pasos, porque en cada paso usa la red de
+scikit-learn. Los tiempos son orientativos: varios experimentos compartieron la
+CPU del portátil (Intel de 14 núcleos, sin GPU).
+
+\textbf{Limitaciones.} Solo hay 5 semillas en los modelos finales y 3 en los
+barridos, así que las diferencias pequeñas (DQN, Double DQN y la regla fija) no
+son concluyentes. El barrido de DQN varía un hiperparámetro cada vez, así que no
+recoge la interacción entre $\gamma$ y $C$, y usa 500 episodios en lugar de 1000.
+Tampoco se han ajustado otros hiperparámetros (tamaño de la red, tasa de
+aprendizaje, decaimiento de $\varepsilon$).
 
 % =====================================================================
 \section{Conclusiones}
-% TODO
+
+Los tres métodos aprenden a resolver Acrobot y superan con mucho al agente
+aleatorio. DQN obtiene el mejor resultado ($-82.5\pm2.5$, 100\,\% de éxito) y
+aprende mucho antes que Q-learning, porque no necesita discretizar el estado. La
+discretización hace que Q-learning sea muy barato pero limita su calidad. Double
+DQN, el método no visto en clase, funciona igual de bien que DQN pero no lo
+mejora en este problema. Los barridos han sido la parte más importante: $\gamma$
+y la frecuencia de la red objetivo deciden si DQN aprende o no. Por último, una
+regla fija muy simple consigue casi lo mismo, lo que relativiza la ventaja de
+aprender en un problema tan pequeño.
 
 % =====================================================================
 \section{Declaración de uso de IA}

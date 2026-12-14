@@ -41,8 +41,8 @@ python run_experiment.py --config configs/random.yaml
 python run_experiment.py --config configs/heuristic.yaml
 
 # 2. Barridos de hiperparámetros
-python sweep.py --config configs/sweep_qlearning.yaml   # alpha x n_bins (rejilla 5 x 5, 3 semillas)
-python sweep.py --config configs/sweep_dqn.yaml         # gamma y frecuencia de la red target (5 valores cada uno, 3 semillas)
+python sweep.py --config configs/sweep_qlearning.yaml   # alpha x n_bins (rejilla 5 x 5, 3 semillas, 1000 episodios)
+python sweep.py --config configs/sweep_dqn.yaml         # gamma y frecuencia de la red target, uno a uno (5 valores cada uno, 3 semillas, 500 episodios)
 
 # 3. Métodos principales con los hiperparámetros elegidos en el barrido (5 semillas)
 python run_experiment.py --config configs/qlearning.yaml
@@ -82,6 +82,32 @@ make_figures.py    figuras y tabla final
 ver_agente.py      visualizar un agente entrenado
 ```
 
+## Hiperparámetros elegidos
+
+Elegidos con el mayor retorno medio de evaluación en los barridos (3 semillas por configuración):
+
+| Método | Hiperparámetros | Retorno medio en el barrido |
+|---|---|---|
+| Q-learning discretizado | α = 0.2, n_bins = 4 (γ = 0.99) | −128.91 |
+| DQN y Double DQN | γ = 1.0 | −83.23 |
+| DQN y Double DQN | pasos entre copias de la red target C = 100 | −89.3 |
+
+El resto de hiperparámetros (red 64 × 64, Adam con tasa 0.0005, mini-lote de 64, memoria de 50 000 transiciones, ε de 1 a 0.01 en el 25 % de los episodios) están en `configs/*.yaml`.
+
+## Resultados
+
+Evaluación voraz (ε = 0) con las mismas 100 semillas de episodio para todos los métodos; 5 semillas de entrenamiento (`results/tabla_final.csv`):
+
+| Método | Retorno (media ± d.t. entre semillas) | Tasa de éxito | Tiempo medio por semilla |
+|---|---|---|---|
+| Aleatorio | −499.0 ± 1.1 | 1.2 % | – |
+| Regla fija | −84.8 ± 0.0 | 100 % | – |
+| Q-learning discretizado | −132.4 ± 17.2 | 99.6 % | 44 s |
+| DQN | −82.5 ± 2.5 | 100 % | 746 s |
+| Double DQN | −84.4 ± 3.5 | 99.6 % | 790 s |
+
+Figuras en `figures/`: curvas de aprendizaje (`curvas_aprendizaje.png`), barridos (`barrido_qlearning.png`, `barrido_dqn.png`) y mapa de V(s) de Q-learning (`mapa_V_qlearning.png`).
+
 ## Hardware
 
-Los tiempos de entrenamiento de la memoria se miden en el equipo donde se ejecutan; el procesador queda guardado en cada JSON (campo `hardware`).
+Todos los experimentos se han ejecutado en CPU, en un portátil con Windows y un procesador Intel de 14 núcleos (Intel64 Family 6 Model 170), sin GPU. El procesador queda guardado en cada JSON de resultados (campo `hardware`). Los tiempos son orientativos: varios experimentos se ejecutaron a la vez y compartían la CPU.
