@@ -61,7 +61,7 @@ Si `sweep.py` se interrumpe, al volver a lanzarlo continúa donde se quedó.
 
 ## Diseño experimental
 
-- **Semillas**: cada ejecución fija `random.seed`, `np.random.seed`, la semilla del entorno (`env.reset(seed=...)`), la de `env.action_space` y la de la red (`random_state` del `MLPRegressor`). Con las mismas versiones de las librerías, una ejecución da el mismo resultado al repetirla.
+- **Semillas**: cada ejecución fija `random.seed`, `np.random.seed`, la semilla del entorno (`env.reset(seed=...)`), la de `env.action_space` y la de la red (`random_state` del `MLPRegressor`). Con las mismas versiones de las librerías y en el mismo equipo, una ejecución da exactamente el mismo resultado al repetirla. En otro sistema operativo los números pueden cambiar: el Acrobot es un sistema caótico y diferencias mínimas de coma flotante entre plataformas se amplifican con el tiempo (comprobado clonando el repositorio en Linux: los baselines salen idénticos y Q-learning coincide durante los primeros 139 episodios de entrenamiento y después diverge). Las conclusiones no deberían cambiar, pero los valores exactos de la memoria corresponden al equipo indicado en "Hardware".
 - **Presupuesto**: 1000 episodios de entrenamiento para todos los métodos (500 en el barrido de DQN para que sea abordable en CPU).
 - **Evaluación**: separada del entrenamiento, con la política voraz (ε = 0), en un entorno aparte y con las mismas 100 semillas de episodio (10000-10099) para todos los métodos.
 - **Durante el entrenamiento**: cada cierto número de episodios se hace un test inline con ε = 0 (como en las prácticas), que se usa para la curva de aprendizaje y la eficiencia de muestras.

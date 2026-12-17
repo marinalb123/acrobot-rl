@@ -157,11 +157,12 @@ restante se dedica casi por completo a explotar.
 
 \subsection{DQN}
 
-Adaptado de la práctica de Q-learning (parte B). La función $Q(s,a)$ se aproxima
-con una red neuronal que recibe las 6 componentes del estado y devuelve un valor
-por acción. Se usa \texttt{MLPRegressor} de scikit-learn con dos capas ocultas
-de 64 neuronas, activación ReLU y optimizador Adam (tasa de aprendizaje
-$5\cdot10^{-4}$). Los ingredientes son los de DQN \cite{mnih2015}:
+Adaptado de la práctica de Q-learning (parte B). En lugar de una tabla, $Q(s,a)$
+se estima con una red neuronal: recibe directamente las 6 componentes del estado,
+sin discretizar, y devuelve el valor de cada una de las 3 acciones. Se usa
+\texttt{MLPRegressor} de scikit-learn con dos capas ocultas de 64 neuronas
+(activación ReLU, optimizador Adam y tasa de aprendizaje $5\cdot10^{-4}$). Para
+que la red aprenda de forma estable, DQN \cite{mnih2015} añade dos elementos:
 
 \begin{itemize}
 \item \textbf{Memoria de repetición} de 50\,000 transiciones
@@ -181,16 +182,17 @@ La exploración es la misma $\varepsilon$-voraz geométrica que en Q-learning.
 
 \subsection{Double DQN (método no visto en clase)}
 
-En DQN, el $\max$ del objetivo usa la misma red $\hat Q$ para elegir la acción y
-para evaluarla. Como los valores estimados tienen ruido, el máximo tiende a
-escoger las acciones sobreestimadas y el objetivo queda sesgado hacia arriba.
-Double DQN \cite{vanhasselt2016} separa las dos cosas: la red online elige la
-acción y la red objetivo la evalúa,
+En DQN, el objetivo usa la misma red $\hat Q$ para dos cosas: elegir la mejor
+acción en $s'$ (el $\max$) y darle su valor. Como las estimaciones tienen
+errores, si alguna acción está sobrevalorada por azar, el $\max$ la elige
+justamente a ella, y el objetivo sale demasiado alto (\emph{sobreestimación}).
+Double DQN \cite{vanhasselt2016} separa las dos tareas: la red online elige la
+mejor acción y la red objetivo dice cuánto vale,
 \[
 y = r+\gamma\,\hat Q\big(s',\ \arg\max_{a'}Q(s',a')\big).
 \]
-El cambio respecto al DQN de clase es solo esta línea del objetivo: no se añade
-ninguna red nueva, se reutiliza la red objetivo que ya existía. En el código se
+Respecto al DQN de clase solo cambia esta línea del objetivo: no hace falta
+ninguna red nueva, porque se aprovecha la red objetivo que ya existía. En el código se
 activa con \texttt{double: true} y se usan exactamente los mismos
 hiperparámetros que en DQN, de modo que cualquier diferencia en los resultados
 se deba solo al cambio del objetivo.
@@ -283,7 +285,7 @@ $(\theta_1,\dot\theta_1)$ y promediada sobre $\theta_2$ y $\dot\theta_2$.}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.72\linewidth]{figures/barrido_dqn.png}
+\includegraphics[width=0.66\linewidth]{figures/barrido_dqn.png}
 \caption{Barrido de DQN, un hiperparámetro cada vez (3 semillas, 500 episodios;
 barras: desviación típica entre semillas).}
 \label{fig:barrido_dqn}
@@ -293,7 +295,7 @@ barras: desviación típica entre semillas).}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{figures/curvas_aprendizaje.png}
+\includegraphics[width=0.88\linewidth]{figures/curvas_aprendizaje.png}
 \caption{(a) Retorno de entrenamiento (media móvil de 50 episodios) y (b) test
 intermedio con $\varepsilon=0$. Media y desviación típica entre 5 semillas; las
 líneas discontinuas son los baselines.}
@@ -331,53 +333,48 @@ semillas, mientras que Q-learning solo lo alcanza en una de las cinco.
 % =====================================================================
 \section{Discusión y limitaciones}
 
-\textbf{Por qué $\gamma$ tiene que ser alto.} La recompensa es $-1$ en todos los
-pasos hasta llegar a la meta, que está a decenas de pasos. Con $\gamma=0.9$ el
-agente solo ``ve'' unos pocos pasos hacia delante, y lejos de la meta todas las
-acciones le parecen igual de malas. Al evaluar en modo voraz elige siempre la
-misma acción en la misma situación y se queda oscilando sin ganar energía: por
-eso da $-500$. Con $\gamma$ cerca de 1 la ventaja de llegar antes sí se propaga
-hasta el estado inicial.
+\textbf{Por qué $\gamma$ tiene que ser alto.} Cada paso da $-1$ hasta llegar a la
+meta, y la meta está a decenas de pasos. Con $\gamma=0.9$ el agente apenas tiene
+en cuenta lo que pasa más allá de unos pocos pasos, así que lejos de la meta todas
+las acciones le parecen igual de malas. Al evaluar sin exploración repite siempre
+lo mismo y se queda oscilando sin ganar energía: por eso da $-500$. Con $\gamma$
+cerca de 1, la ventaja de llegar antes sí llega hasta el principio del episodio.
 
-\textbf{La red objetivo.} El barrido de $C$ muestra que la red objetivo es
-necesaria. Si se copia en cada paso ($C=1$), el objetivo $y$ cambia a la vez que
-la red que lo persigue y el aprendizaje es muy inestable (una de las tres semillas
-se queda en $-500$). Con $C=100$ el objetivo está quieto el tiempo suficiente; si
-se copia demasiado poco ($C=1000$), el objetivo se queda anticuado y empeora algo.
+\textbf{La red objetivo.} El barrido de $C$ muestra que la red objetivo hace falta.
+Si se copia en cada paso ($C=1$), el objetivo cambia a la vez que la red que
+intenta alcanzarlo y el aprendizaje es muy inestable (una semilla se queda en
+$-500$). Con $C=100$ el objetivo se queda quieto el tiempo suficiente; si se copia
+muy poco ($C=1000$), los objetivos se calculan con una red que ya no refleja lo
+que ha aprendido la red online, y el resultado empeora un poco.
 
-\textbf{Discretización.} La discretización gruesa ($n=4$) es la que mejor
-funciona porque con 1000 episodios una tabla de hasta $12^4$ casillas no se
-llega a visitar lo suficiente. Pero $n=4$ también tiene un coste: la tabla final
-solo tiene entre 86 y 100 estados visitados de los $4^4=256$ posibles, y en cada
-casilla se mezclan situaciones que necesitan acciones distintas. Esto explica que
-Q-learning sea el peor método que aprende y que sus curvas sean tan ruidosas. El
-mapa de $V(s)$ tiene sentido físico: los valores más altos (cerca de 0) están en
-las casillas de velocidad $|\dot\theta_1|$ grande, que es cuando el péndulo tiene
+\textbf{Discretización.} Lo mejor es discretizar poco ($n=4$), porque con 1000
+episodios una tabla de hasta $12^4$ casillas no se visita lo suficiente. Pero
+$n=4$ tiene un precio: solo se visitan entre 86 y 100 de las $4^4=256$ casillas, y
+en cada una se mezclan situaciones que necesitarían acciones distintas. Por eso
+Q-learning es el peor de los métodos que aprenden y sus curvas son tan ruidosas.
+El mapa de $V(s)$ tiene sentido físico: los mejores valores (cerca de 0) están
+donde la velocidad $|\dot\theta_1|$ es grande, es decir, cuando el péndulo tiene
 mucha energía y está cerca de llegar.
 
-\textbf{DQN frente a Double DQN.} Con los hiperparámetros elegidos en el barrido,
-Double DQN no mejora a DQN. La diferencia de medias es pequeña y en gran parte se
-debe a una semilla de Double DQN (la 3), que en 2 de sus 100 episodios de
-evaluación se queda atascada en $-500$. Una posible explicación es que con solo 3
-acciones el sesgo por sobreestimación es pequeño y no limita el aprendizaje en
-este problema. Con 5 semillas no se puede afirmar que uno sea mejor que el otro.
+\textbf{DQN frente a Double DQN.} Con los hiperparámetros del barrido, Double DQN
+no mejora a DQN. La diferencia es pequeña y viene sobre todo de una semilla de
+Double DQN (la 3), que se atasca en $-500$ en 2 de sus 100 episodios de
+evaluación. Una posible explicación es que con solo 3 acciones la sobreestimación
+es pequeña y no frena el aprendizaje. Con 5 semillas no se puede decir cuál es mejor.
 
 \textbf{La regla fija es muy fuerte.} Una regla de una línea consigue $-84.8$ y un
-100\,\% de éxito. Esto indica que Acrobot tiene una estrategia sencilla (bombear
-energía empujando a favor del movimiento) y que los métodos que aprenden llegan a
-algo de calidad parecida, pero no mucho mejor. 
+100\,\% de éxito: Acrobot tiene una estrategia sencilla (bombear energía) y los
+métodos que aprenden llegan a algo parecido, pero no mucho mejor.
 
 \textbf{Coste.} Q-learning entrena una semilla en unos 44\,s y DQN en unos
-750--790\,s, aunque da menos pasos, porque en cada paso usa la red de
-scikit-learn. Los tiempos son orientativos: varios experimentos compartieron la
-CPU del portátil (Intel de 14 núcleos, sin GPU).
+750--790\,s, aunque da menos pasos, porque en cada paso tiene que usar y entrenar
+la red. Los tiempos son orientativos: varios experimentos compartieron la CPU del
+portátil (Intel de 14 núcleos, sin GPU).
 
-\textbf{Limitaciones.} Solo hay 5 semillas en los modelos finales y 3 en los
-barridos, así que las diferencias pequeñas (DQN, Double DQN y la regla fija) no
-son concluyentes. El barrido de DQN varía un hiperparámetro cada vez, así que no
-recoge la interacción entre $\gamma$ y $C$, y usa 500 episodios en lugar de 1000.
-Tampoco se han ajustado otros hiperparámetros (tamaño de la red, tasa de
-aprendizaje, decaimiento de $\varepsilon$).
+\textbf{Limitaciones.} Con 5 semillas (3 en los barridos), las diferencias
+pequeñas entre DQN, Double DQN y la regla fija no son seguras. El barrido de DQN
+cambia un hiperparámetro cada vez, así que no mide cómo se combinan $\gamma$ y
+$C$; usa 500 episodios, y no se han ajustado otros hiperparámetros.
 
 % =====================================================================
 \section{Conclusiones}
@@ -389,14 +386,20 @@ discretización hace que Q-learning sea muy barato pero limita su calidad. Doubl
 DQN, el método no visto en clase, funciona igual de bien que DQN pero no lo
 mejora en este problema. Los barridos han sido la parte más importante: $\gamma$
 y la frecuencia de la red objetivo deciden si DQN aprende o no. Por último, una
-regla fija muy simple consigue casi lo mismo, lo que relativiza la ventaja de
-aprender en un problema tan pequeño.
+regla fija muy sencilla, que no aprende nada, consigue casi el mismo resultado:
+en un problema tan pequeño como Acrobot, aprender aporta poca ventaja frente a
+una estrategia pensada a mano.
 
 % =====================================================================
 \section{Declaración de uso de IA}
-% TODO: revisar y completar con lo que hayas comprobado tú.
-He usado Claude (Anthropic) como asistente para: \ldots. He comprobado por mi
-cuenta: \ldots.
+He usado Claude (Anthropic) como apoyo en el trabajo: para explicaciones del
+código de las prácticas, que posteriormente he adaptado para el trabajo, para
+analizar los barridos y algunos hiperparámetros, para la corrección del README y
+para redactar un primer borrador de esta memoria a partir de mis resultados. He
+comprobado por mi propia cuenta todos los resultados de los experimentos en mi
+portátil, que los números de la memoria coinciden con los JSON de
+\texttt{results/} y con la tabla que genera \texttt{make\_figures.py}, y he
+revisado y corregido el texto de la memoria.
 
 % =====================================================================
 \begin{thebibliography}{9}
